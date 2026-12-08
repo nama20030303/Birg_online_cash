@@ -1,39 +1,48 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ArrowUpRight, Menu, Moon, Sun, X } from "lucide-react";
 import Logo from "./Logo";
+
 export default function Navbar() {
   const [dark, setDark] = useState(false);
   const [authed, setAuthed] = useState(false);
+  const [menu, setMenu] = useState(false);
   useEffect(() => {
     setAuthed(!!localStorage.getItem("access_token"));
-    const d = localStorage.getItem("theme") === "dark";
-    setDark(d);
-    document.documentElement.classList.toggle("dark", d);
+    const saved = localStorage.getItem("theme") === "dark";
+    setDark(saved);
+    document.documentElement.classList.toggle("dark", saved);
   }, []);
-  const toggle = () => {
-    const v = !dark;
-    setDark(v);
-    localStorage.setItem("theme", v ? "dark" : "light");
-    document.documentElement.classList.toggle("dark", v);
-  };
+  function toggleTheme() {
+    const next = !dark;
+    setDark(next);
+    localStorage.setItem("theme", next ? "dark" : "light");
+    document.documentElement.classList.toggle("dark", next);
+  }
   return (
-    <header className="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-      <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-        <Link href="/"><Logo /></Link>
-        <nav className="hidden md:flex gap-6 text-sm font-medium text-slate-700 dark:text-slate-200">
+    <header className="site-header">
+      <div className="site-header-inner">
+        <Logo />
+        <nav className="desktop-nav" aria-label="Основная навигация">
+          <Link href="/#how-it-works">Как это работает</Link>
           <Link href="/tasks">Задания</Link>
-          <Link href="/dashboard">Кабинет</Link>
-          <Link href="/balance">Баланс</Link>
-          <Link href="/referrals">Рефералы</Link>
-          <Link href="/support">Поддержка</Link>
-          <Link href="/faq">FAQ</Link>
+          <Link href="/faq">Вопросы и ответы</Link>
         </nav>
-        <div className="flex items-center gap-3">
-          <button onClick={toggle} className="px-3 py-1.5 rounded-full border border-slate-300 dark:border-slate-700 text-sm">{dark ? "☀️" : "🌙"}</button>
-          {authed ? <Link href="/dashboard" className="px-4 py-2 rounded-full bg-brand text-white text-sm font-semibold">Кабинет</Link> : <><Link href="/login" className="text-sm font-medium">Войти</Link><Link href="/register" className="px-4 py-2 rounded-full bg-brand text-white text-sm font-semibold">Регистрация</Link></>}
+        <div className="header-actions">
+          <button className="theme-toggle" type="button" onClick={toggleTheme} aria-label={dark ? "Включить светлую тему" : "Включить тёмную тему"}>{dark ? <Sun size={18}/> : <Moon size={18}/>}</button>
+          <Link className="header-login" href={authed ? "/dashboard" : "/login"}>{authed ? "Кабинет" : "Войти"}</Link>
+          <Link className="header-cta" href={authed ? "/dashboard" : "/register"}>{authed ? "Личный кабинет" : "Создать аккаунт"}<ArrowUpRight size={15}/></Link>
+          <button className="menu-toggle" type="button" aria-label={menu ? "Закрыть меню" : "Открыть меню"} aria-expanded={menu} aria-controls="mobile-menu" onClick={() => setMenu(!menu)}>{menu ? <X size={22}/> : <Menu size={22}/>}</button>
         </div>
       </div>
+      {menu && <nav id="mobile-menu" className="mobile-nav" aria-label="Мобильная навигация" onClick={() => setMenu(false)}>
+        <Link href="/#how-it-works">Как это работает <ArrowUpRight size={16}/></Link>
+        <Link href="/tasks">Задания <ArrowUpRight size={16}/></Link>
+        <Link href="/faq">Вопросы и ответы <ArrowUpRight size={16}/></Link>
+        <Link href={authed ? "/dashboard" : "/login"}>{authed ? "Кабинет" : "Войти"} <ArrowUpRight size={16}/></Link>
+        <Link href={authed ? "/dashboard" : "/register"}>{authed ? "Личный кабинет" : "Создать аккаунт"} <ArrowUpRight size={16}/></Link>
+      </nav>}
     </header>
   );
 }

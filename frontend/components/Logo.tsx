@@ -1,12 +1,10 @@
+import Link from "next/link";
+
 export default function Logo() {
   return (
-    <div className="flex items-center gap-2">
-      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-label="PlayEarn logo">
-        <rect width="32" height="32" rx="8" fill="#16a34a"/>
-        <path d="M10 9h12v4h-4v10h-4V13h-4V9z" fill="white"/>
-        <circle cx="22" cy="22" r="3" fill="white" opacity="0.9"/>
-      </svg>
-      <span className="text-xl font-bold text-navy dark:text-white">Play<span className="text-brand">Earn</span></span>
-    </div>
+    <Link href="/" className="logo" aria-label="PlayEarn — на главную">
+      <span className="logo-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M12 10.5h9.3c5.1 0 8.2 2.8 8.2 7.2 0 4.3-3.1 7.1-8.2 7.1h-4.1v5.7H12v-20Zm5.2 4.6v5.2h3.7c2.1 0 3.3-1 3.3-2.6s-1.2-2.6-3.3-2.6h-3.7Z" fill="currentColor"/><path d="m25.5 26.5 3.3 3.2 5.2-6" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
+      <span className="logo-word">play<span>earn</span><i>.</i></span>
+    </Link>
   );
 }

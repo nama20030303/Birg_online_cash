@@ -1,3 +1,4 @@
+import Link from "next/link";
 export default function PrivacyPage() {
-  return <div className="max-w-2xl mx-auto bg-white dark:bg-slate-900 rounded-2xl p-8 shadow-sm"><h1 className="text-2xl font-bold">Политика конфиденциальности</h1><p className="mt-4 text-sm leading-relaxed">Политика конфиденциальности ещё не подготовлена. До запуска требуется юридическая проверка и описание обработки данных.</p></div>;
+  return <div className="legal-page"><div className="section-kicker"><span>ИНФОРМАЦИЯ</span> / PLAYEARN</div><h1>Конфиденциальность</h1><p className="legal-lead">Документ находится в подготовке.</p><div className="legal-content"><h2>Текущее состояние</h2><p>Политика обработки персональных данных ещё не подготовлена. Перед запуском необходимо описать обработку данных, сроки хранения, права пользователей и провести юридическую проверку.</p><p>Пожалуйста, не используйте реальные персональные данные или пароли при тестировании версии в разработке.</p><Link href="/faq">Вернуться к вопросам и ответам →</Link></div></div>;
 }

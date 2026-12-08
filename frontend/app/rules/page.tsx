@@ -1,3 +1,4 @@
+import Link from "next/link";
 export default function RulesPage() {
-  return <div className="max-w-2xl mx-auto bg-white dark:bg-slate-900 rounded-2xl p-8 shadow-sm"><h1 className="text-2xl font-bold">Правила платформы</h1><p className="mt-4 text-sm leading-relaxed">Запрещены фиктивные регистрации, накрутки, поддельные отзывы и обход правил рекламодателей. Начисления только после подтверждения партнёра. Вывод USDT — с учётом законодательства и требований платёжных провайдеров.</p></div>;
+  return <div className="legal-page"><div className="section-kicker"><span>ИНФОРМАЦИЯ</span> / PLAYEARN</div><h1>Правила платформы</h1><p className="legal-lead">Документ находится в подготовке.</p><div className="legal-content"><h2>Текущее состояние</h2><p>PlayEarn находится в разработке. Партнёрские задания, финансовый учёт и выплаты пока недоступны. До запуска необходимо опубликовать полные правила и условия использования после юридической проверки.</p><p>Платформа не предполагает фиктивных регистраций, поддельных отзывов, накруток или обхода правил рекламодателей.</p><Link href="/faq">Вернуться к вопросам и ответам →</Link></div></div>;
 }

@@ -1,37 +1,29 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ArrowUpRight, Compass, Filter, LoaderCircle } from "lucide-react";
 import { api } from "@/lib/api";
 import Link from "next/link";
-const CATS = ["", "video", "survey", "app_install", "registration", "game", "website_visit", "microtask"];
+
+const categories = [
+  {value:"", label:"Все направления"}, {value:"survey", label:"Опросы"}, {value:"app_install", label:"Приложения"},
+  {value:"game", label:"Игры"}, {value:"video", label:"Видео"}, {value:"website_visit", label:"Сайты"},
+  {value:"registration", label:"Сервисы"}, {value:"microtask", label:"Микрозадания"},
+];
+type Task = { id:string; title:string; description?:string; category:string; reward_rub?:string; provider_name?:string; estimated_seconds?:number };
 export default function TasksPage() {
-  const [tasks, setTasks] = useState<any[]>([]);
-  const [cat, setCat] = useState("");
-  const [msg, setMsg] = useState("");
-  const load = () => api.get("/tasks", { params: cat ? { category: cat } : {} }).then(r=>setTasks(r.data)).catch(()=>setMsg("Нет доступных предложений. Партнёрские задания ещё не подключены."));
-  useEffect(()=>{ load(); }, [cat]);
-  const openWall = async () => {
-    try { const r = await api.get("/tasks/offerwall-url"); window.open(r.data.url, "_blank"); }
-    catch { setMsg("Offerwall не подключён: отсутствуют API-ключи."); }
-  };
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-3 items-center justify-between">
-        <h1 className="text-2xl font-bold text-navy dark:text-white">Каталог заданий</h1>
-        <button disabled className="px-5 py-2 rounded-full bg-slate-400 text-white font-semibold cursor-not-allowed">Offerwall пока недоступен</button>
-      </div>
-      <div className="flex gap-2 flex-wrap">{CATS.map(c=>(<button key={c} onClick={()=>setCat(c)} className={`px-4 py-2 rounded-full text-sm border ${cat===c?"bg-brand text-white border-brand":"border-slate-300 dark:border-slate-700"}`}>{c||"Все"}</button>))}</div>
-      {msg && <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 rounded-2xl p-4 text-sm">{msg}</div>}
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {tasks.map(t=>(
-          <Link key={t.id} href={`/tasks/${t.id}`} className="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm hover:shadow-md transition">
-            <p className="text-xs text-slate-500">{t.provider_name || "PlayEarn"} · {t.category}</p>
-            <h3 className="font-bold mt-1">{t.title}</h3>
-            <p className="text-sm text-slate-500 mt-1 line-clamp-2">{t.description}</p>
-            <div className="mt-3 flex justify-between items-center"><span className="font-bold text-brand">{t.reward_rub ?? "—"} ₽</span><span className="text-xs text-slate-500">{t.estimated_seconds ? `${t.estimated_seconds} сек` : ""}</span></div>
-          </Link>
-        ))}
-      </div>
-      {tasks.length===0 && !msg && <p className="text-slate-500 text-sm">Заданий пока нет. Подключение и учёт заданий ещё не завершены.</p>}
-    </div>
-  );
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [category, setCategory] = useState("");
+  const [state, setState] = useState<"loading"|"ready"|"error">("loading");
+  useEffect(() => {
+    let active = true;
+    setState("loading");
+    api.get("/tasks", { params: category ? { category } : {} }).then(r => { if (active) { setTasks(r.data); setState("ready"); } }).catch(() => { if (active) { setTasks([]); setState("error"); } });
+    return () => { active = false; };
+  }, [category]);
+  return <div className="inner-page">
+    <div className="inner-heading"><div><div className="section-kicker"><span>КАТАЛОГ</span> / PLAYEARN</div><h1>Найдите своё<br/><em>следующее задание.</em></h1><p>Предложения партнёров появятся здесь после подключения. Условия каждого задания можно будет изучить до начала.</p></div><div className="inner-heading-mark"><Compass size={45} strokeWidth={1.2}/></div></div>
+    <div className="catalog-top"><div><span className="catalog-label"><Filter size={14}/> НАПРАВЛЕНИЯ</span><div className="category-filters">{categories.map(c=><button key={c.value} type="button" aria-pressed={category === c.value} onClick={()=>setCategory(c.value)} className={category === c.value ? "filter active" : "filter"}>{c.label}</button>)}</div></div><span className="catalog-count">{state === "ready" ? `${tasks.length} предложений` : "Каталог"}</span></div>
+    {state === "loading" ? <div className="empty-state" role="status"><LoaderCircle className="loading-icon" size={28}/><h2>Загружаем каталог</h2></div> : state === "error" ? <div className="empty-state" role="status"><div className="empty-icon"><Compass size={26}/></div><h2>Не удалось загрузить каталог</h2><p>Сервис временно недоступен. В публичном режиме просмотра доступ к API может быть отключён.</p></div> : tasks.length === 0 ? <div className="empty-state"><div className="empty-icon"><Compass size={26}/></div><span className="empty-kicker">ПОКА ПУСТО</span><h2>Здесь появятся предложения</h2><p>Мы ещё работаем над подключением партнёров. Реальных заданий пока нет.</p></div> : <div className="task-grid">{tasks.map(t=><Link key={t.id} href={`/tasks/${t.id}`} className="task-card"><div className="task-card-meta">{t.provider_name || "Партнёр"}<ArrowUpRight size={17}/></div><h2>{t.title}</h2><p>{t.description}</p><div className="task-card-meta"><span>Условия у партнёра</span><strong>{t.reward_rub != null ? `${t.reward_rub} ₽` : "Уточняется"}</strong></div></Link>)}</div>}
+    <div className="catalog-disclaimer"><span>i</span> Вознаграждение не гарантировано и может быть начислено только после подтверждения партнёром.</div>
+  </div>;
 }
