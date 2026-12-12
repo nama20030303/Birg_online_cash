@@ -5,6 +5,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from app.config import get_settings
+from app.security.sandbox import sandbox_enabled
 from app.api.v1 import auth, users, tasks, postbacks, finance, referrals, notifications, support, admin, content, manual_sbp
 
 settings = get_settings()
@@ -20,7 +21,7 @@ app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_url], allow_
 @app.middleware("http")
 async def financial_safety_guard(request: Request, call_next):
     path = request.url.path
-    if ((path.startswith("/api/v1/manual-sbp"))
+    if (((path.startswith("/api/v1/manual-sbp") and not sandbox_enabled(settings)) and path != "/api/v1/manual-sbp/status")
         or (path == "/api/v1/finance/withdrawals" and request.method == "POST")
         or (path.startswith("/api/v1/admin/") and request.method not in ("GET", "HEAD"))
         or path in ("/api/v1/tasks/sync", "/api/v1/tasks/offerwall-url")

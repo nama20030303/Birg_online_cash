@@ -1,18 +1,54 @@
 """Experimental API design. Disabled by the global safety guard."""
 from decimal import Decimal
 from typing import Literal
+from datetime import datetime, timedelta, timezone
+from collections import defaultdict, deque
+from threading import Lock
+from time import monotonic
+from jose import jwt
 from uuid import UUID
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from app.database import get_db
 from app.security.deps import get_current_admin, get_current_user
-from app.models.user import User
+from app.models.user import User, AdminUser
+from app.config import get_settings
+from app.security.sandbox import sandbox_enabled
+from app.security.passwords import verify_password
 from app.models.sbp import ManualSbpWithdrawal
 from app.services.manual_sbp import create_request, transition, Conflict, SbpError
 
 router = APIRouter(prefix='/manual-sbp', tags=['experimental-manual-sbp'])
+
+class AdminLogin(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    password: str = Field(min_length=1, max_length=72)
+
+# Only used in the isolated single-process sandbox. Not a production rate limiter.
+_attempts = defaultdict(deque)
+_attempt_lock = Lock()
+
+@router.get('/status')
+def status():
+    return {'sandbox': sandbox_enabled(get_settings()), 'real_payouts': False}
+
+@router.post('/admin/login')
+def sandbox_login(body: AdminLogin, request: Request, db: Session = Depends(get_db)):
+    now = monotonic()
+    key = request.client.host if request.client else 'unknown'
+    with _attempt_lock:
+        attempts = _attempts[key]
+        while attempts and now - attempts[0] > 60: attempts.popleft()
+        if len(attempts) >= 5: raise HTTPException(429, 'Слишком много попыток, попробуйте позже')
+        attempts.append(now)
+    admin = db.query(AdminUser).filter(AdminUser.email == body.email.lower(), AdminUser.is_active == True).first()
+    if not admin or not verify_password(body.password, admin.password_hash):
+        raise HTTPException(401, 'Неверный логин или пароль')
+    settings = get_settings()
+    token = jwt.encode({'sub': admin.id, 'type':'admin', 'exp':datetime.now(timezone.utc) + timedelta(minutes=15)}, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    return {'access_token': token, 'token_type': 'bearer'}
 
 class RequestBody(BaseModel):
     request_key: UUID

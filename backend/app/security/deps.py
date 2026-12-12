@@ -2,7 +2,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.user import User
+from app.models.user import User, AdminUser
 from app.security.tokens import decode_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
@@ -27,4 +27,7 @@ def get_current_admin(token: str = Depends(oauth2_scheme), db: Session = Depends
     payload = decode_token(token)
     if not payload or payload.get("type") != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Доступ запрещён")
+    admin = db.query(AdminUser).filter(AdminUser.id == payload.get("sub"), AdminUser.is_active == True).first()
+    if not admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Администратор не найден или отключён")
     return payload

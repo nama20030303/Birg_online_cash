@@ -1,0 +1,14 @@
+# LOCAL TESTING ONLY. Do not expose this stack to the Internet or use real data.
+services:
+  backend:
+    environment:
+      DATABASE_URL: sqlite:////data/sbp-sandbox.db
+      SBP_SANDBOX_ENABLED: 'true'
+      DEBUG: 'true'
+    volumes:
+      - sbp_sandbox_data:/data
+    command: sh -c 'python -m app.tools.sbp_sandbox init && uvicorn app.main:app --host 0.0.0.0 --port 8000'
+  worker:
+    profiles: [disabled-in-sandbox]
+volumes:
+  sbp_sandbox_data:

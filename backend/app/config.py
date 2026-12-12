@@ -3,6 +3,7 @@ from functools import lru_cache
 
 class Settings(BaseSettings):
     app_name: str = "PlayEarn"
+    sbp_sandbox_enabled: bool = False
     debug: bool = True
     database_url: str = "postgresql+psycopg2://playearn:playearn@localhost:5432/playearn"
     redis_url: str = "redis://localhost:6379/0"
