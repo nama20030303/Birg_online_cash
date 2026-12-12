@@ -1,0 +1,90 @@
+name: Checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: playearn_sbp_test
+          POSTGRES_USER: playearn
+          POSTGRES_PASSWORD: ci-only-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U playearn -d playearn_sbp_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PLAYEARN_TEST_POSTGRES_URL: postgresql+psycopg2://playearn:ci-only-test-password@127.0.0.1:5432/playearn_sbp_test
+      PLAYEARN_TEST_REDIS_URL: redis://127.0.0.1:6379/15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+      - run: cd backend && pytest -q
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+  compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated CI stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+      - name: Check site and blocked money routes
+        run: |
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/ > /dev/null
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/api/v1/tasks > /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/api/v1/manual-sbp/requests)" = 503
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 100
+      - name: Clean up disposable CI stack
+        if: always()
+        run: docker compose down -v
+  compose-sandbox-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated sandbox
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.yml -f docker-compose.sbp-sandbox.yml up -d --build
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/api/v1/manual-sbp/status > /dev/null
+      - name: Exercise MFA and test withdrawal workflow
+        run: docker compose -f docker-compose.yml -f docker-compose.sbp-sandbox.yml exec -T backend python - < backend/tests/compose_sandbox_smoke.py
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.sbp-sandbox.yml logs --tail 100
+      - name: Clean up disposable CI stack
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.sbp-sandbox.yml down -v
