@@ -13,7 +13,7 @@ def sandbox(monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, 'sbp_sandbox_enabled', True)
     monkeypatch.setattr(settings, 'debug', True)
-    monkeypatch.setattr(settings, 'database_url', 'sqlite:////data/sbp-sandbox.db')
+    monkeypatch.setattr(settings, 'database_url', 'sqlite:////data/sbp-sandbox-v2.db')
     _attempts.clear()
     db = TestingSession()
     db.add(AdminUser(email='admin@example.com', password_hash=hash_password('test-password-123'), role='admin', is_active=True))
@@ -52,7 +52,7 @@ def test_complete_sandbox_flow_and_access_controls(sandbox):
     assert len(client.get('/api/v1/manual-sbp/admin/requests',headers=admin).json()) == 1
     path=f'/api/v1/manual-sbp/admin/requests/{wid}/action'
     assert client.post(path,headers=admin,json={'action':'complete','bank_reference':'test-reference'}).status_code == 409
-    for action in ('review','approve'):
+    for action in ('review','approve','claim'):
         assert client.post(path,headers=admin,json={'action':action}).status_code == 200
     done=client.post(path,headers=admin,json={'action':'complete','bank_reference':'test-reference'})
     assert done.status_code == 200 and done.json()['status'] == 'completed'
@@ -77,7 +77,7 @@ def test_sandbox_admin_login_is_rate_limited(sandbox):
 def test_debug_disabled_denies_sandbox(monkeypatch):
     settings=get_settings()
     monkeypatch.setattr(settings,'sbp_sandbox_enabled',True)
-    monkeypatch.setattr(settings,'database_url','sqlite:////data/sbp-sandbox.db')
+    monkeypatch.setattr(settings,'database_url','sqlite:////data/sbp-sandbox-v2.db')
     monkeypatch.setattr(settings,'debug',False)
     assert client.get('/api/v1/manual-sbp/status').json()['sandbox'] is False
     assert client.post('/api/v1/manual-sbp/requests',json={}).status_code == 503

@@ -57,7 +57,7 @@ class RequestBody(BaseModel):
     amount_rub: Decimal = Field(gt=0, max_digits=18, decimal_places=2, allow_inf_nan=False)
 
 class ActionBody(BaseModel):
-    action: Literal['review', 'approve', 'reject', 'complete']
+    action: Literal['review', 'approve', 'claim', 'uncertain', 'reject', 'complete']
     note: str = Field(default='', max_length=500)
     bank_reference: str = Field(default='', max_length=128)
 

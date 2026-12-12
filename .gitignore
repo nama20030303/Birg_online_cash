@@ -12,3 +12,5 @@ __pycache__/
 *.apk
 android/.dart_tool/
 android/build/
+
+.cache/

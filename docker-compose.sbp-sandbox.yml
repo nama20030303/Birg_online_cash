@@ -2,7 +2,7 @@
 services:
   backend:
     environment:
-      DATABASE_URL: sqlite:////data/sbp-sandbox.db
+      DATABASE_URL: sqlite:////data/sbp-sandbox-v2.db
       SBP_SANDBOX_ENABLED: 'true'
       DEBUG: 'true'
     volumes:

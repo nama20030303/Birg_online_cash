@@ -5,7 +5,7 @@ import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { api } from "@/lib/api";
 
 type Item = {id:string; amount_rub:string; bank_name:string; status:string; created_at:string};
-const labels:Record<string,string> = {created:"Создана",review:"Проверяется",approved:"Одобрена",completed:"Тест завершён",rejected:"Отклонена"};
+const labels:Record<string,string> = {created:"Создана",review:"Проверяется",approved:"Одобрена",processing:"В обработке",uncertain:"Требует сверки",completed:"Тест завершён",rejected:"Отклонена"};
 export default function WithdrawPage() {
   const [phone, setPhone] = useState(""); const [bank, setBank] = useState(""); const [amount, setAmount] = useState("");
   const [sandbox, setSandbox] = useState(false); const [busy, setBusy] = useState(false);

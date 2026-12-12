@@ -2,7 +2,7 @@ from decimal import Decimal
 from uuid import uuid4
 import pytest
 from tests.conftest import client, TestingSession
-from app.models.user import User
+from app.models.user import User, AdminUser
 from app.models.finance import Wallet
 from app.models.sbp import ManualSbpWithdrawal, ManualSbpEvent
 from app.services.manual_sbp import create_request, transition, Conflict, SbpError
@@ -11,7 +11,7 @@ from app.services.manual_sbp import create_request, transition, Conflict, SbpErr
 def account():
     db = TestingSession()
     u = User(email='sbp@example.com', password_hash='test', referral_code='SBPTEST1')
-    db.add(u); db.flush()
+    db.add(u); db.add(AdminUser(id='admin', email='admin@example.com', password_hash='x', is_active=True)); db.flush()
     db.add(Wallet(user_id=u.id, available_rub=Decimal('500'), frozen_rub=Decimal('0'), pending_rub=0, total_earned_rub=0, available_usdt=0))
     db.commit(); uid = u.id
     yield db, uid
@@ -31,7 +31,7 @@ def test_reserve_retry_and_conflict(account):
 
 def test_review_approve_confirm_and_duplicate(account):
     db, uid = account; row = create(db, uid); db.commit()
-    for action in ('review', 'approve'):
+    for action in ('review', 'approve', 'claim'):
         transition(db, withdrawal_id=row.id, admin_id='admin', action=action); db.commit()
     with pytest.raises(SbpError): transition(db, withdrawal_id=row.id, admin_id='admin', action='complete')
     transition(db, withdrawal_id=row.id, admin_id='admin', action='complete', bank_reference='bank-ref-001'); db.commit()
@@ -73,13 +73,13 @@ def test_bank_reference_cannot_be_reused(account):
     db, uid = account
     first = create(db, uid); second = create(db, uid); db.commit()
     for row in (first, second):
-        for action in ('review', 'approve'):
+        for action in ('review', 'approve', 'claim'):
             transition(db, withdrawal_id=row.id, admin_id='admin', action=action); db.commit()
     transition(db, withdrawal_id=first.id, admin_id='admin', action='complete', bank_reference='verified-ref-1'); db.commit()
     with pytest.raises(Conflict):
         transition(db, withdrawal_id=second.id, admin_id='admin', action='complete', bank_reference='verified-ref-1')
     db.rollback()
-    assert db.query(ManualSbpWithdrawal).filter_by(id=second.id).one().status == 'approved'
+    assert db.query(ManualSbpWithdrawal).filter_by(id=second.id).one().status == 'processing'
 
 def test_cannot_complete_before_approval(account):
     db, uid = account
