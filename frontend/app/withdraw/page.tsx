@@ -1,34 +1,23 @@
 "use client";
-import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useState } from "react";
+import Link from "next/link";
+import { ArrowUpRight, ShieldCheck } from "lucide-react";
+
 export default function WithdrawPage() {
-  const [network, setNetwork] = useState("TRC20");
-  const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState("");
+  const [bank, setBank] = useState("");
   const [amount, setAmount] = useState("");
-  const [msg, setMsg] = useState("");
-  const [list, setList] = useState<any[]>([]);
-  const load = () => api.get("/finance/withdrawals").then(r=>setList(r.data)).catch(()=>{});
-  useEffect(()=>{ load(); }, []);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try { await api.post("/finance/withdrawals", { network, wallet_address: address, amount_rub: amount }); setMsg("Заявка создана. Статус: создана."); load(); }
-    catch (err:any) { setMsg(err?.response?.data?.detail || "Ошибка"); }
-  };
-  return (
-    <div className="max-w-xl mx-auto space-y-6">
-      <h1 className="text-2xl font-bold text-navy dark:text-white">Вывод в USDT</h1>
-      <form onSubmit={submit} className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm space-y-4">
-        <select className="w-full border rounded-xl px-4 py-3 dark:bg-slate-800" value={network} onChange={e=>setNetwork(e.target.value)}><option>TRC20</option><option>TON</option></select>
-        <input className="w-full border rounded-xl px-4 py-3 dark:bg-slate-800" placeholder="Адрес кошелька" value={address} onChange={e=>setAddress(e.target.value)} required />
-        <input className="w-full border rounded-xl px-4 py-3 dark:bg-slate-800" placeholder="Сумма (₽, мин. 100)" value={amount} onChange={e=>setAmount(e.target.value)} required />
-        <button disabled className="w-full py-3 rounded-full bg-slate-400 text-white font-semibold cursor-not-allowed">Вывод пока недоступен</button>
-        {msg && <p className="text-sm">{msg}</p>}
-        <p className="text-xs text-slate-500">Платёжная интеграция и ручная обработка не реализованы. Заявки не принимаются.</p>
+  return <div className="inner-page sbp-page">
+    <div className="section-kicker"><span>БАЛАНС</span> / ВЫВОД СРЕДСТВ</div>
+    <div className="sbp-heading"><div><h1>Вывод через <em>СБП.</em></h1><p>В будущем заявки можно будет отправить на ручную проверку администратору.</p></div><div className="sbp-badge"><ShieldCheck size={16}/> Функция в разработке</div></div>
+    <div className="sbp-layout"><div className="sbp-form-card"><h2>Данные для перевода</h2><p>Это предварительный интерфейс. Данные не отправляются и не сохраняются.</p>
+      <form className="auth-form" onSubmit={e=>e.preventDefault()}>
+        <label>Номер телефона<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+7 900 000-00-00" autoComplete="off" disabled /></label>
+        <label>Банк получателя<input value={bank} onChange={e=>setBank(e.target.value)} placeholder="Название банка" autoComplete="off" disabled /></label>
+        <label>Сумма в рублях<input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0,00 ₽" autoComplete="off" disabled /></label>
+        <button type="button" disabled className="auth-submit">Заявки пока недоступны</button>
       </form>
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-sm">
-        <h2 className="font-bold">История выводов</h2>
-        {list.map(w=>(<div key={w.id} className="py-2 border-b last:border-0 text-sm flex justify-between"><span>{w.network} · {w.wallet_address.slice(0,12)}…</span><span>{w.amount_rub} ₽ · {w.status}</span></div>))}
-      </div>
-    </div>
-  );
+      <div className="sbp-note">Не вводите реальные банковские или персональные данные. Выводы, начисления и приём заявок пока отключены.</div>
+    </div><aside className="sbp-aside"><span>КАК ЭТО БУДЕТ РАБОТАТЬ</span><ol><li><strong>Заявка</strong><p>Укажите сумму и данные для СБП после запуска функции.</p></li><li><strong>Проверка</strong><p>Администратор проверит заявку и доступный баланс.</p></li><li><strong>Перевод</strong><p>Статус выполнения будет указан только после подтверждения банком.</p></li></ol><Link href="/faq">Вопросы и ответы <ArrowUpRight size={15}/></Link></aside></div>
+  </div>;
 }

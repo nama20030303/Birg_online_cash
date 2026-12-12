@@ -5,7 +5,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from app.config import get_settings
-from app.api.v1 import auth, users, tasks, postbacks, finance, referrals, notifications, support, admin, content
+from app.api.v1 import auth, users, tasks, postbacks, finance, referrals, notifications, support, admin, content, manual_sbp
 
 settings = get_settings()
 limiter = Limiter(key_func=get_remote_address, default_limits=[f"{settings.rate_limit_per_minute}/minute"])
@@ -20,13 +20,15 @@ app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_url], allow_
 @app.middleware("http")
 async def financial_safety_guard(request: Request, call_next):
     path = request.url.path
-    if ((path == "/api/v1/finance/withdrawals" and request.method == "POST")
+    if ((path.startswith("/api/v1/manual-sbp"))
+        or (path == "/api/v1/finance/withdrawals" and request.method == "POST")
         or (path.startswith("/api/v1/admin/") and request.method not in ("GET", "HEAD"))
         or path in ("/api/v1/tasks/sync", "/api/v1/tasks/offerwall-url")
         or (path.startswith("/api/v1/tasks/") and path.endswith("/start"))):
         return JSONResponse(status_code=503, content={"detail": "Функция отключена: интеграция и финансовый учёт не завершены"})
     return await call_next(request)
 
+app.include_router(manual_sbp.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(tasks.router, prefix="/api/v1")
