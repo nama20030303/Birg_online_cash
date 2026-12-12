@@ -23,7 +23,7 @@ async def financial_safety_guard(request: Request, call_next):
     path = request.url.path
     if (((path.startswith("/api/v1/manual-sbp") and not sandbox_enabled(settings)) and path != "/api/v1/manual-sbp/status")
         or (path == "/api/v1/finance/withdrawals" and request.method == "POST")
-        or (path.startswith("/api/v1/admin/") and request.method not in ("GET", "HEAD"))
+        or path.startswith("/api/v1/admin/")
         or path in ("/api/v1/tasks/sync", "/api/v1/tasks/offerwall-url")
         or (path.startswith("/api/v1/tasks/") and path.endswith("/start"))):
         return JSONResponse(status_code=503, content={"detail": "Функция отключена: интеграция и финансовый учёт не завершены"})

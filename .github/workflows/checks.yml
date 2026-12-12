@@ -19,8 +19,16 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U playearn -d playearn_sbp_test"
           --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       PLAYEARN_TEST_POSTGRES_URL: postgresql+psycopg2://playearn:ci-only-test-password@127.0.0.1:5432/playearn_sbp_test
+      PLAYEARN_TEST_REDIS_URL: redis://127.0.0.1:6379/15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -63,3 +71,20 @@ jobs:
       - name: Clean up disposable CI stack
         if: always()
         run: docker compose down -v
+  compose-sandbox-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated sandbox
+        run: |
+          cp .env.example .env
+          docker compose -f docker-compose.yml -f docker-compose.sbp-sandbox.yml up -d --build
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/api/v1/manual-sbp/status > /dev/null
+      - name: Exercise MFA and test withdrawal workflow
+        run: docker compose -f docker-compose.yml -f docker-compose.sbp-sandbox.yml exec -T backend python - < backend/tests/compose_sandbox_smoke.py
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.sbp-sandbox.yml logs --tail 100
+      - name: Clean up disposable CI stack
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.sbp-sandbox.yml down -v

@@ -1,22 +1,20 @@
 """Experimental API design. Disabled by the global safety guard."""
 from decimal import Decimal
 from typing import Literal
-from datetime import datetime, timedelta, timezone
-from collections import defaultdict, deque
-from threading import Lock
-from time import monotonic
-from jose import jwt
 from uuid import UUID
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from redis import Redis
 from app.database import get_db
-from app.security.deps import get_current_admin, get_current_user
-from app.models.user import User, AdminUser
+from app.security.deps import oauth2_scheme, get_current_user
+from app.models.user import User, AdminLog
 from app.config import get_settings
 from app.security.sandbox import sandbox_enabled
-from app.security.passwords import verify_password
+from app.security.sandbox_mfa import get_key
+from app.security.admin_mfa import (login, authenticate, revoke, RedisLoginLimiter,
+                                     AuthenticationFailed, AuthenticationUnavailable, TooManyAttempts)
 from app.models.sbp import ManualSbpWithdrawal
 from app.services.manual_sbp import create_request, transition, Conflict, SbpError
 
@@ -25,30 +23,55 @@ router = APIRouter(prefix='/manual-sbp', tags=['experimental-manual-sbp'])
 class AdminLogin(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=1, max_length=72)
+    otp: str = Field(pattern=r'^[0-9]{6}$')
 
-# Only used in the isolated single-process sandbox. Not a production rate limiter.
-_attempts = defaultdict(deque)
-_attempt_lock = Lock()
+def get_mfa_key():
+    try:
+        return get_key()
+    except (OSError, ValueError, RuntimeError) as e:
+        raise HTTPException(503, 'Тестовая MFA недоступна') from e
+
+def get_admin_limiter():
+    redis = Redis.from_url(get_settings().redis_url, socket_connect_timeout=1, socket_timeout=1)
+    return RedisLoginLimiter(redis)
+
+def get_sbp_admin(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+    if not token:
+        raise HTTPException(401, 'Требуется вход администратора')
+    try:
+        return authenticate(db, token)
+    except AuthenticationFailed as e:
+        raise HTTPException(403, 'Сессия администратора недействительна') from e
 
 @router.get('/status')
-def status():
+def status(response: Response):
+    response.headers['Cache-Control'] = 'no-store'
     return {'sandbox': sandbox_enabled(get_settings()), 'real_payouts': False}
 
 @router.post('/admin/login')
-def sandbox_login(body: AdminLogin, request: Request, db: Session = Depends(get_db)):
-    now = monotonic()
-    key = request.client.host if request.client else 'unknown'
-    with _attempt_lock:
-        attempts = _attempts[key]
-        while attempts and now - attempts[0] > 60: attempts.popleft()
-        if len(attempts) >= 5: raise HTTPException(429, 'Слишком много попыток, попробуйте позже')
-        attempts.append(now)
-    admin = db.query(AdminUser).filter(AdminUser.email == body.email.lower(), AdminUser.is_active == True).first()
-    if not admin or not verify_password(body.password, admin.password_hash):
-        raise HTTPException(401, 'Неверный логин или пароль')
-    settings = get_settings()
-    token = jwt.encode({'sub': admin.id, 'type':'admin', 'exp':datetime.now(timezone.utc) + timedelta(minutes=15)}, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+def sandbox_login(body: AdminLogin, request: Request, response: Response, db: Session = Depends(get_db),
+                  key: bytes = Depends(get_mfa_key), limiter = Depends(get_admin_limiter)):
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        token = login(db, email=body.email.strip(), password=body.password, otp=body.otp,
+                      source=request.client.host if request.client else 'unknown', key=key, limiter=limiter)
+        admin = authenticate(db, token)
+        db.add(AdminLog(admin_id=admin.id, action='sandbox_mfa_login', target_type='admin', target_id=admin.id))
+        db.commit()
+    except AuthenticationFailed as e:
+        db.rollback(); raise HTTPException(401, 'Неверный логин, пароль или код') from e
+    except TooManyAttempts as e:
+        db.rollback(); raise HTTPException(429, 'Слишком много попыток, попробуйте позже') from e
+    except AuthenticationUnavailable as e:
+        db.rollback(); raise HTTPException(503, 'Защита входа недоступна') from e
     return {'access_token': token, 'token_type': 'bearer'}
+
+@router.post('/admin/logout')
+def sandbox_logout(admin = Depends(get_sbp_admin), token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+    revoke(db, token)
+    db.add(AdminLog(admin_id=admin.id, action='sandbox_mfa_logout', target_type='admin', target_id=admin.id))
+    db.commit()
+    return {'message': 'Сессия завершена'}
 
 class RequestBody(BaseModel):
     request_key: UUID
@@ -87,14 +110,14 @@ def mine(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return [serialize(row) for row in rows]
 
 @router.get('/admin/requests')
-def all_requests(admin=Depends(get_current_admin), db: Session = Depends(get_db)):
+def all_requests(admin=Depends(get_sbp_admin), db: Session = Depends(get_db)):
     rows = db.query(ManualSbpWithdrawal).order_by(ManualSbpWithdrawal.created_at.desc()).limit(100).all()
     return [{**serialize(row), 'user_id': row.user_id} for row in rows]
 
 @router.post('/admin/requests/{withdrawal_id}/action')
-def act(withdrawal_id: str, body: ActionBody, admin=Depends(get_current_admin), db: Session = Depends(get_db)):
+def act(withdrawal_id: str, body: ActionBody, admin=Depends(get_sbp_admin), db: Session = Depends(get_db)):
     try:
-        row = transition(db, withdrawal_id=withdrawal_id, admin_id=admin['sub'], action=body.action, note=body.note, bank_reference=body.bank_reference)
+        row = transition(db, withdrawal_id=withdrawal_id, admin_id=admin.id, action=body.action, note=body.note, bank_reference=body.bank_reference)
         db.commit()
         return serialize(row)
     except (SbpError, IntegrityError) as e:

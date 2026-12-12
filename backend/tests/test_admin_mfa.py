@@ -55,3 +55,20 @@ def test_limiter_blocks_account():
     limiter=RedisLoginLimiter(Store())
     for _ in range(6): limiter.check('a@example.com','127.0.0.1')
     with pytest.raises(TooManyAttempts): limiter.check('a@example.com','127.0.0.1')
+
+def test_redis_limiter_real_if_configured():
+    import os
+    from uuid import uuid4
+    from redis import Redis
+    from app.security.admin_mfa import digest
+    url=os.environ.get('PLAYEARN_TEST_REDIS_URL')
+    if not url: pytest.skip('Dedicated Redis test instance not configured')
+    client=Redis.from_url(url, socket_connect_timeout=2, socket_timeout=2)
+    source='test-'+str(uuid4()); email='test-'+str(uuid4())+'@example.com'
+    limiter=RedisLoginLimiter(client)
+    try:
+        for _ in range(6): limiter.check(email,source)
+        with pytest.raises(TooManyAttempts): limiter.check(email,source)
+        assert 0 < client.ttl('playearn:admin-login:account:'+digest(email)) <= 60
+    finally:
+        client.delete('playearn:admin-login:account:'+digest(email),'playearn:admin-login:ip:'+digest(source))
