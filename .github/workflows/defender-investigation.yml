@@ -1,0 +1,59 @@
+name: Defender investigation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-previous-build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Microsoft Defender availability
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $status = Get-MpComputerStatus
+          $preference = Get-MpPreference
+          Write-Host "Antivirus enabled: $($status.AntivirusEnabled)"
+          Write-Host "Real-time protection enabled: $($status.RealTimeProtectionEnabled)"
+          Write-Host "Antivirus signatures: $($status.AntivirusSignatureVersion)"
+          Write-Host "Archive scanning disabled: $($preference.DisableArchiveScanning)"
+          if (-not $status.AntivirusEnabled -or $preference.DisableArchiveScanning) {
+            throw 'Defender or archive scanning is unavailable; this is not a malware scan result.'
+          }
+      - name: Retrieve the previously reported build in disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch --no-tags --depth=1 origin e63372de16bf71fd8558afa85436f75648bc380d
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch reported commit' }
+          $dir = Join-Path $env:RUNNER_TEMP 'playearn-defender-investigation'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          @'
+          import os, pathlib, subprocess
+          sample = pathlib.Path(os.environ['RUNNER_TEMP']) / 'playearn-defender-investigation' / 'reported.zip'
+          blob = subprocess.check_output(['git', 'show', 'e63372de16bf71fd8558afa85436f75648bc380d:PlayEarn-next24-local-test.zip'])
+          sample.write_bytes(blob)
+          print('Reported build saved for antivirus scan; bytes:', len(blob))
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create sample; Defender may already have quarantined it.' }
+      - name: Scan reported archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'playearn-defender-investigation'
+          $sample = Join-Path $dir 'reported.zip'
+          if (-not (Test-Path -LiteralPath $sample)) { throw 'Sample unavailable; it may have been quarantined.' }
+          $scanStarted = (Get-Date).AddMinutes(-1)
+          Start-MpScan -ScanType CustomScan -ScanPath $sample
+          $detections = @(Get-MpThreatDetection | Where-Object {
+            $_.InitialDetectionTime -ge $scanStarted -and
+            ($_.Resources | Where-Object { $_ -like "*$dir*" })
+          })
+          if ($detections.Count -gt 0) {
+            $detections | Select-Object ThreatID, InitialDetectionTime, ActionSuccess, Resources | Format-List
+            throw 'Defender detected a threat in the reported sample.'
+          }
+          if (-not (Test-Path -LiteralPath $sample)) { throw 'Sample disappeared during the scan; inspect Defender results.' }
+          Write-Host 'Defender reported no matching detection in this scan. This alone does not prove the sample is safe.'
