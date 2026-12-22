@@ -125,3 +125,27 @@ jobs:
             Write-Output "::error::Archive scan did not complete: $($_.Exception.Message)"
             exit 1
           }
+      - name: Verify Defender scan using harmless EICAR test file
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $dir = Join-Path $env:RUNNER_TEMP 'playearn-defender-investigation'
+            $sample = Join-Path $dir 'standard-antivirus-test.txt'
+            $scanStarted = (Get-Date).AddMinutes(-1)
+            # Standard EICAR antivirus test string, not executable malware.
+            $testBytes = [byte[]]@(88,53,79,33,80,37,64,65,80,91,52,92,80,90,88,53,52,40,80,94,41,55,67,67,41,55,125,36,69,73,67,65,82,45,83,84,65,78,84,73,86,73,82,85,83,45,84,69,83,84,45,70,73,76,69,33,36,72,43,72,42)
+            [System.IO.File]::WriteAllBytes($sample, $testBytes)
+            if (Test-Path -LiteralPath $sample) { Start-MpScan -ScanType CustomScan -ScanPath $sample }
+            $detections = @(Get-MpThreatDetection | Where-Object {
+              $_.InitialDetectionTime -ge $scanStarted -and
+              ($_.Resources | Where-Object { $_ -like "*$sample*" })
+            })
+            if ($detections.Count -eq 0 -and (Test-Path -LiteralPath $sample)) {
+              throw 'The standard antivirus test was not detected; prior no-detection results are inconclusive.'
+            }
+            Write-Output '::notice::Defender detected or removed the harmless EICAR test file on the disposable runner.'
+          } catch {
+            Write-Output "::error::Defender positive control did not complete: $($_.Exception.Message)"
+            exit 1
+          }
