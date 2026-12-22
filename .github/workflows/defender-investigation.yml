@@ -16,14 +16,17 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $status = Get-MpComputerStatus
-          $preference = Get-MpPreference
-          Write-Host "Antivirus enabled: $($status.AntivirusEnabled)"
-          Write-Host "Real-time protection enabled: $($status.RealTimeProtectionEnabled)"
-          Write-Host "Antivirus signatures: $($status.AntivirusSignatureVersion)"
-          Write-Host "Archive scanning disabled: $($preference.DisableArchiveScanning)"
-          if (-not $status.AntivirusEnabled -or $preference.DisableArchiveScanning) {
-            throw 'Defender or archive scanning is unavailable; this is not a malware scan result.'
+          try {
+            $status = Get-MpComputerStatus
+            $preference = Get-MpPreference
+            $detail = "Antivirus enabled: $($status.AntivirusEnabled); real-time protection: $($status.RealTimeProtectionEnabled); signatures: $($status.AntivirusSignatureVersion); archive scanning disabled: $($preference.DisableArchiveScanning)"
+            Write-Output "::notice::$detail"
+            if (-not $status.AntivirusEnabled -or $preference.DisableArchiveScanning) {
+              throw 'Defender or archive scanning is unavailable; this is not a malware scan result.'
+            }
+          } catch {
+            Write-Output "::error::Defender check could not run: $($_.Exception.Message)"
+            exit 1
           }
       - name: Retrieve the previously reported build in disposable runner
         shell: pwsh
