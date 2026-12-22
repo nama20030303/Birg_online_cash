@@ -1,5 +1,8 @@
 name: Defender investigation
 on:
+  push:
+    branches: [arena/c452eda6-birg-online-cash]
+    paths: [.github/workflows/defender-investigation.yml]
   workflow_dispatch:
 permissions:
   contents: read
