@@ -74,3 +74,54 @@ jobs:
             Write-Output "::error::On-demand scan did not complete: $($_.Exception.Message)"
             exit 1
           }
+      - name: Enable archive scanning on disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try {
+            $preference = Get-MpPreference
+            if ($preference.DisableArchiveScanning) {
+              Set-MpPreference -DisableArchiveScanning $false
+            }
+            if ((Get-MpPreference).DisableArchiveScanning) { throw 'Archive scanning is still disabled.' }
+            Write-Output '::notice::Archive scanning enabled on the disposable runner.'
+          } catch {
+            Write-Output "::error::Could not enable archive scanning on the disposable runner: $($_.Exception.Message)"
+            exit 1
+          }
+      - name: Scan previously reported archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'playearn-defender-investigation'
+          $env:PLAYEARN_SCAN_DIR = $dir
+          @'
+          import hashlib, os, pathlib, subprocess
+          blob = subprocess.check_output(['git', 'show', 'e63372de16bf71fd8558afa85436f75648bc380d:PlayEarn-next24-local-test.zip'])
+          assert hashlib.sha256(blob).hexdigest() == '98ef32db346b2817ec316d6b8c0dd422b787e7eb112fc771034e628349dd9aee'
+          (pathlib.Path(os.environ['PLAYEARN_SCAN_DIR']) / 'reported.zip').write_bytes(blob)
+          print('Archive copied to disposable runner; bytes:', len(blob))
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output '::error::Could not prepare archive for scanning; it may have been blocked.'
+            exit 1
+          }
+          $sample = Join-Path $dir 'reported.zip'
+          if (-not (Test-Path -LiteralPath $sample)) { throw 'Archive unavailable; it may have been quarantined.' }
+          try {
+            $scanStarted = (Get-Date).AddMinutes(-1)
+            Start-MpScan -ScanType CustomScan -ScanPath $sample
+            $detections = @(Get-MpThreatDetection | Where-Object {
+              $_.InitialDetectionTime -ge $scanStarted -and
+              ($_.Resources | Where-Object { $_ -like "*$dir*" })
+            })
+            if ($detections.Count -gt 0 -or -not (Test-Path -LiteralPath $sample)) {
+              $detections | Select-Object ThreatID, InitialDetectionTime, ActionSuccess, Resources | Format-List
+              Write-Output '::error::Defender detected or removed the reported archive.'
+              exit 1
+            }
+            Write-Output '::notice::Defender reported no matching detection in this archive scan. This does not prove the archive is safe.'
+          } catch {
+            Write-Output "::error::Archive scan did not complete: $($_.Exception.Message)"
+            exit 1
+          }
