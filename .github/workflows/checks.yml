@@ -38,6 +38,10 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r backend/requirements.txt
       - run: cd backend && pytest -q
+      - name: Test exact-match guard for reported files
+        run: python -m unittest discover -s tools -p 'test_*.py'
+      - name: Reject exact reported files in tracked content
+        run: python tools/check_reported_builds.py --tracked
   frontend:
     runs-on: ubuntu-latest
     defaults:
